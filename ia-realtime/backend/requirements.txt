@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+python-dotenv
+websockets
+httpx
+edge-tts
+kokoro-onnx
+pytest
+pytest-asyncio

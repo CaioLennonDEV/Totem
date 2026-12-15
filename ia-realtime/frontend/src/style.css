@@ -1,0 +1,159 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: manipulation;
+  background-color: #05070d;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+canvas#particles-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+canvas#particles-canvas.particles-compact {
+  transform: translateY(-11vh) scale(0.72);
+}
+
+.safe-top {
+  top: max(1rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.toast-safe {
+  top: calc(max(1rem, env(safe-area-inset-top)) + 2.85rem);
+}
+
+/* Custom scrollbar for HUD drawer */
+::-webkit-scrollbar {
+  width: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+
+.persona-video-frame {
+  position: relative;
+  width: min(88vw, 720px);
+  aspect-ratio: 16 / 9;
+  container-type: size;
+  overflow: hidden;
+  background-color: #0c4147;
+}
+
+.persona-video-frame-hero {
+  position: relative;
+  width: min(86vw, 560px);
+  max-height: 40dvh;
+  aspect-ratio: 16 / 9;
+  container-type: size;
+  overflow: hidden;
+  background-color: #0c4147;
+}
+
+.persona-video-rotated {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  max-width: none;
+  object-fit: cover;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  transform-origin: center center;
+}
+
+.persona-roster-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.persona-roster-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.persona-tile {
+  flex: 0 0 auto;
+  width: 128px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+@media (min-width: 640px) {
+  .persona-tile {
+    width: 146px;
+  }
+}
+
+.persona-tile-focused {
+  transform: translateY(-6px) scale(1.06);
+}
+
+.persona-model-viewer-hero {
+  width: min(86vw, 440px);
+  height: min(42dvh, 380px);
+  display: block;
+  background: transparent;
+}
+
+.persona-model-viewer-stage {
+  width: min(88vw, 520px);
+  height: min(62dvh, 520px);
+  display: block;
+  background: transparent;
+}
+
+@keyframes kineticWordIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.kinetic-line {
+  font-size: clamp(18px, min(3.2vw, 5.2vh), 36px);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 2px 14px rgba(0, 0, 0, 0.9),
+    0 0 28px rgba(34, 211, 238, 0.22);
+}
+
+.kinetic-word {
+  display: inline-block;
+  margin-right: 0.28em;
+  opacity: 0;
+  animation: kineticWordIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) var(--token-delay, 0ms) forwards;
+}
