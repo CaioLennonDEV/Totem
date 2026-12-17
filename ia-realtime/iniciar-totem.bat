@@ -8,7 +8,7 @@ if "%ROOT_DIR:~-1%"=="\" set "ROOT_DIR=%ROOT_DIR:~0,-1%"
 set "FASTAPI_DIR=%ROOT_DIR%\..\api-fastapi"
 set "BACKEND_DIR=%ROOT_DIR%\backend"
 set "FRONTEND_DIR=%ROOT_DIR%\frontend"
-set "CLOUDFLARED_EXE=%ROOT_DIR%\..\[DEL] totem-ambiente-vr\cloudflared.exe"
+set "CLOUDFLARED_EXE=%ROOT_DIR%\..\..\[DEL] totem-ambiente-vr\cloudflared.exe"
 
 echo ==================================================
 echo   Iniciando Totem Interativo (Todos os Servicos)

@@ -270,11 +270,16 @@ export class ParticlesRenderer implements AnimationRenderer {
   private targetRgb: RgbColor = { ...this.currentRgb };
 
   private smoothedEnergy = 0;
+  private pointerX = 0;
+  private pointerY = 0;
+  private pointerActive = false;
   private angleOffset = 0;
   private globeMorph = 0; // 0 = fluxo livre, 1 = formato de globo 3D
   private rafId: number | null = null;
   private layoutSide: 'center' | 'left' = 'center';
   private currentCenterRatio = 0.5;
+  private isCompact = false;
+  private compactMorph = 0;
   private waveUntil = 0;
   private waveSide: 'center' | 'left' = 'center';
   private handSamples: HandSample[] = [];
@@ -329,6 +334,10 @@ export class ParticlesRenderer implements AnimationRenderer {
     this.layoutSide = side;
   }
 
+  setCompact(compact: boolean): void {
+    this.isCompact = compact;
+  }
+
   triggerWave(durationMs = 5500, side: 'center' | 'left' = 'center'): void {
     if (this.handSamples.length !== Math.max(260, this.particles.length)) {
       this.handSamples = buildOrganicHandSamples(Math.max(260, this.particles.length));
@@ -339,6 +348,12 @@ export class ParticlesRenderer implements AnimationRenderer {
 
   setAudioLevel(level: number, _bands?: Uint8Array): void {
     this.smoothedEnergy = clamp(level, 0, 1);
+  }
+
+  setPointer(x: number, y: number, active: boolean): void {
+    this.pointerX = x;
+    this.pointerY = y;
+    this.pointerActive = active;
   }
 
   updateConfig(config: UiConfig): void {
@@ -483,37 +498,73 @@ export class ParticlesRenderer implements AnimationRenderer {
     const voiceReactivity = this.config.particles.voice_reactivity;
     const isPortrait = this.height > this.width;
     const baseScale = Math.min(this.width, this.height) * (isPortrait ? 0.27 : 0.25);
-    const logoScale = baseScale * (0.98 + colorMix * 0.02 + energy * voiceReactivity * 0.08);
+    const compactScale = 1 - 0.28 * this.compactMorph;
+    const speakPulseScale = Math.min(
+      0.16,
+      isSpeaking ? energy * voiceReactivity * 0.08 : energy * voiceReactivity * 0.05
+    );
+    const logoScale = baseScale * compactScale * (0.98 + colorMix * 0.02 + speakPulseScale);
+
+    // Pulso radial central atrás da logo (intensificado pela voz no estado speaking)
+    const logoGlowRadius = Math.max(
+      1,
+      baseScale * (1.25 + (isSpeaking ? energy * 0.55 : 0.12 + 0.06 * Math.sin(t * 0.0025)))
+    );
+    const logoGlowAlpha = isSpeaking
+      ? Math.min(0.32, 0.05 + energy * 0.24)
+      : 0.05 + 0.025 * Math.sin(t * 0.0025);
+    const logoGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, logoGlowRadius);
+    logoGrad.addColorStop(
+      0,
+      `rgba(${Math.round(this.currentRgb.r)}, ${Math.round(this.currentRgb.g)}, ${Math.round(this.currentRgb.b)}, ${logoGlowAlpha.toFixed(3)})`
+    );
+    logoGrad.addColorStop(1, 'rgba(5, 7, 13, 0)');
+    ctx.fillStyle = logoGrad;
+    ctx.fillRect(0, 0, this.width, this.height);
 
     // Movimento contínuo entre thinking e speaking (sem troca de fase/pulo)
-    const swayAngle = Math.sin(t * 0.0015) * 0.05 + Math.sin(t * 0.0024) * energy * 0.03;
+    const swayAngle =
+      Math.sin(t * 0.0015) * (0.05 + waveMix * 0.032) +
+      Math.cos(t * 0.0023) * waveMix * 0.022 +
+      Math.sin(t * 0.0024) * energy * 0.03;
     const cosA = Math.cos(swayAngle);
     const sinA = Math.sin(swayAngle);
-    const floatCx = cx + Math.sin(t * 0.0012) * 4;
-    const floatCy = cy + Math.cos(t * 0.0015) * 5;
+    const floatCx = cx + Math.sin(t * (0.0012 + waveMix * 0.0004)) * (4 + waveMix * 2);
+    const floatCy = cy + Math.cos(t * (0.0015 + waveMix * 0.0004)) * (5 + waveMix * 2);
     const cfgLink = this.config.particles.link_distance;
     const linkDistance = cfgLink > 0 ? cfgLink * 0.65 : 0;
     const linkDistSq = linkDistance * linkDistance;
 
     for (let i = 0; i < this.logoOrbs.length; i++) {
       const o = this.logoOrbs[i];
-      const rx = o.tx * cosA - o.ty * sinA;
-      const ry = o.tx * sinA + o.ty * cosA;
+      const distNorm = Math.hypot(o.tx, o.ty);
+      const swirlAngle =
+        waveMix > 0.01
+          ? waveMix * (0.032 * Math.sin(t * 0.0028 + distNorm * 2.2) + 0.018 * Math.cos(t * 0.0019 + o.group * 0.7))
+          : 0;
+      const cosSwirl = swirlAngle !== 0 ? Math.cos(swirlAngle) : 1;
+      const sinSwirl = swirlAngle !== 0 ? Math.sin(swirlAngle) : 0;
+      const sx = o.tx * cosSwirl - o.ty * sinSwirl;
+      const sy = o.tx * sinSwirl + o.ty * cosSwirl;
+      const rx = sx * cosA - sy * sinA;
+      const ry = sx * sinA + sy * cosA;
 
       const distWave = Math.abs(o.tx - waveX);
       const rawGray = waveMix > 0.01 ? Math.max(0, 1 - distWave / 0.48) : 0;
       const grayWave = rawGray * rawGray * (3 - 2 * rawGray) * waveMix;
 
-      const groupWave = Math.sin(t * 0.0024 + o.group * 0.75) * (0.015 + energy * 0.016);
-      const distNorm = Math.hypot(o.tx, o.ty);
+      const groupWave = Math.sin(t * (0.0024 + waveMix * 0.0008) + o.group * 0.75) * (0.015 + energy * 0.02);
       const voiceRipple = isSpeaking
-        ? Math.sin(distNorm * 5 - t * 0.0065) * energy * voiceReactivity * 0.032
+        ? (Math.sin(distNorm * 5.2 - t * 0.0072) * 0.048 + Math.cos(distNorm * 2.5 - t * 0.004) * 0.02) *
+          energy *
+          voiceReactivity
         : 0;
-      const scaleMult = 1 + groupWave + voiceRipple + grayWave * 0.03;
+      const scaleMult = 1 + groupWave + voiceRipple + grayWave * 0.035;
 
-      const amp = o.orbitAmp * 0.8 + energy * voiceReactivity * 1.8;
-      const microFloatX = Math.cos(t * 0.002 + o.phase) * amp;
-      const microFloatY = Math.sin(t * 0.0023 + o.phase) * amp;
+      const amp = o.orbitAmp * (0.8 + waveMix * 0.45) + energy * voiceReactivity * (isSpeaking ? 2.2 : 1.8);
+      const microFreq = 0.002 + waveMix * 0.0007;
+      const microFloatX = Math.cos(t * microFreq + o.phase) * amp;
+      const microFloatY = Math.sin(t * (microFreq + 0.0003) + o.phase) * amp;
 
       const targetX = floatCx + rx * logoScale * scaleMult + microFloatX;
       const targetY = floatCy + ry * logoScale * scaleMult + microFloatY;
@@ -533,7 +584,7 @@ export class ParticlesRenderer implements AnimationRenderer {
     const extraOrbFade = tFade * tFade * (3 - 2 * tFade);
 
     if (linkDistance > 0) {
-      ctx.lineWidth = 0.8 + energy * 0.5;
+      ctx.lineWidth = 0.8 + energy * (isSpeaking ? 0.9 : 0.5);
       for (let i = 0; i < this.logoOrbs.length; i++) {
         const o1 = this.logoOrbs[i];
         const v1 = i < baseParticleCount ? 1 : extraOrbFade;
@@ -545,17 +596,19 @@ export class ParticlesRenderer implements AnimationRenderer {
           if (distSq < linkDistSq) {
             const v2 = j < baseParticleCount ? 1 : extraOrbFade;
             const sameGroup = o1.group === o2.group;
-            const baseAlpha = sameGroup ? 0.28 + energy * 0.2 : 0.1 + energy * 0.1;
-            const alpha = (1 - Math.sqrt(distSq) / linkDistance) * baseAlpha * Math.min(v1, v2);
+            const speakGlowBoost = isSpeaking ? energy * (sameGroup ? 0.36 : 0.2) : energy * (sameGroup ? 0.2 : 0.1);
+            const baseAlpha = (sameGroup ? 0.28 : 0.1) + speakGlowBoost;
+            const alpha = Math.min(0.85, (1 - Math.sqrt(distSq) / linkDistance) * baseAlpha * Math.min(v1, v2));
             const rawLineWave = waveMix > 0.01 ? Math.max(0, 1 - Math.abs(o1.tx - waveX) / 0.48) : 0;
             const lineGray = rawLineWave * rawLineWave * (3 - 2 * rawLineWave) * waveMix * 0.9;
             const rBase = this.currentRgb.r + (o1.rgb.r - this.currentRgb.r) * colorMix;
             const gBase = this.currentRgb.g + (o1.rgb.g - this.currentRgb.g) * colorMix;
             const bBase = this.currentRgb.b + (o1.rgb.b - this.currentRgb.b) * colorMix;
             const grayL = Math.min(215, Math.round((0.299 * rBase + 0.587 * gBase + 0.114 * bBase) * 0.65 + 95));
-            const r = Math.round(rBase + (grayL - rBase) * lineGray);
-            const g = Math.round(gBase + (grayL - gBase) * lineGray);
-            const b = Math.round(bBase + (grayL - bBase) * lineGray);
+            const speakBrightness = isSpeaking ? energy * (0.18 + 0.12 * Math.sin(t * 0.008 + o1.phase)) : 0;
+            const r = Math.min(255, Math.round(rBase + (grayL - rBase) * lineGray + (255 - rBase) * speakBrightness));
+            const g = Math.min(255, Math.round(gBase + (grayL - gBase) * lineGray + (255 - gBase) * speakBrightness));
+            const b = Math.min(255, Math.round(bBase + (grayL - bBase) * lineGray + (255 - bBase) * speakBrightness));
             ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
             ctx.beginPath();
             ctx.moveTo(o1.x, o1.y);
@@ -577,20 +630,26 @@ export class ParticlesRenderer implements AnimationRenderer {
       const r = Math.round(rBase + (grayVal - rBase) * orbGray);
       const g = Math.round(gBase + (grayVal - gBase) * orbGray);
       const b = Math.round(bBase + (grayVal - bBase) * orbGray);
+      const thinkShimmer = waveMix * (0.05 + 0.06 * Math.sin(t * 0.0055 + o.phase));
       const pulse =
         1 +
         0.12 * Math.sin(t * 0.0035 + o.phase) +
-        (isSpeaking ? energy * voiceReactivity * 0.2 : orbGray * 0.14);
+        (isSpeaking ? energy * voiceReactivity * 0.32 : orbGray * 0.14 + thinkShimmer);
       const rad = o.radius * pulse * (0.82 + colorMix * 0.18);
       const orbVis = i < baseParticleCount ? 1 : extraOrbFade;
-      const coreAlpha = (0.72 + colorMix * 0.22) * orbVis;
-      const haloAlpha = Math.min(0.36, 0.03 + colorMix * (0.14 + energy * 0.16)) * orbVis;
-      const boost = Math.round(20 * colorMix);
-      const haloBoost = Math.round(35 * colorMix);
+      const coreAlpha = Math.min(1, (0.72 + colorMix * 0.22 + (isSpeaking ? energy * 0.08 : 0)) * orbVis);
+      const haloAlpha =
+        Math.min(
+          0.48,
+          0.03 + colorMix * (0.14 + energy * (isSpeaking ? 0.28 : 0.16) + thinkShimmer * 0.45)
+        ) * orbVis;
+      const boost = Math.round(20 * colorMix + (isSpeaking ? energy * 24 : 0));
+      const haloBoost = Math.round(35 * colorMix + (isSpeaking ? energy * 30 : 0));
+      const haloRadiusScale = 2.2 + (isSpeaking ? energy * 0.45 : thinkShimmer * 1.1);
 
       if (haloAlpha > 0.01) {
         ctx.beginPath();
-        ctx.arc(o.x, o.y, rad * 2.2, 0, Math.PI * 2);
+        ctx.arc(o.x, o.y, rad * haloRadiusScale, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${Math.min(255, r + haloBoost)}, ${Math.min(255, g + haloBoost)}, ${Math.min(255, b + haloBoost)}, ${haloAlpha.toFixed(3)})`;
         ctx.fill();
       }
@@ -660,13 +719,13 @@ export class ParticlesRenderer implements AnimationRenderer {
     const g = Math.round(this.currentRgb.g);
     const b = Math.round(this.currentRgb.b);
 
-    ctx.fillStyle = this.config.background_color || '#05070d';
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.clearRect(-2, -2, this.width + 4, this.height + 4);
 
     const targetRatio = this.layoutSide === 'left' && this.width >= 768 ? 0.27 : 0.5;
     this.currentCenterRatio += (targetRatio - this.currentCenterRatio) * 0.08;
+    this.compactMorph += ((this.isCompact ? 1 : 0) - this.compactMorph) * 0.08;
     const cx = this.width * this.currentCenterRatio;
-    const cy = this.height / 2;
+    const cy = this.height / 2 - this.height * 0.07 * this.compactMorph;
 
     if (this.state === 'speaking' || this.state === 'thinking') {
       this.drawLogoFormation(ctx, time, cx, cy, this.state === 'speaking');
@@ -679,10 +738,13 @@ export class ParticlesRenderer implements AnimationRenderer {
       link_distance: linkDist,
     } = this.config.particles;
 
-    // Halo central sutil que pulsa com a voz
-    const haloRadius = Math.max(1, Math.min(this.width, this.height) * (0.22 + energy * 0.25));
+    const isListening = this.state === 'listening';
+
+    // Halo central sutil que pulsa com a voz (e respira atentamente em listening)
+    const listenBreathe = isListening ? 0.025 * Math.sin(time * 0.004) : 0;
+    const haloRadius = Math.max(1, Math.min(this.width, this.height) * (0.22 + energy * 0.25 + listenBreathe));
     const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, haloRadius);
-    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.08 + energy * 0.18})`);
+    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.08 + (isListening ? 0.04 : 0) + energy * 0.18})`);
     grad.addColorStop(1, 'rgba(5, 7, 13, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -691,7 +753,7 @@ export class ParticlesRenderer implements AnimationRenderer {
     const nowMs = performance.now();
     const scatterBoost =
       nowMs < this.scatterBoostUntil ? (this.scatterBoostUntil - nowMs) / 300 : 0;
-    const stateSpeedMult = this.state === 'listening' ? 1.35 : 1.0;
+    const stateSpeedMult = isListening ? 1.35 : 1.0;
 
     const voiceBoost = 1 + energy * voiceReactivity * 1.6;
     const speed = baseSpeed * stateSpeedMult * voiceBoost * (1 + scatterBoost * 2.0);
@@ -702,21 +764,24 @@ export class ParticlesRenderer implements AnimationRenderer {
 
     const isPortrait = this.height > this.width;
     const baseGlobeRadius = Math.min(this.width, this.height) * (isPortrait ? 0.34 : 0.24);
-    const dynamicGlobeRadius = baseGlobeRadius * (1 + energy * voiceReactivity * 0.14);
+    const compactScale = 1 - 0.28 * this.compactMorph;
+    const dynamicGlobeRadius = baseGlobeRadius * compactScale * (1 + energy * voiceReactivity * 0.14);
 
     const linkDistSq = linkDist * linkDist;
 
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
 
-      if (this.state === 'listening') {
+      if (isListening) {
         const dx = cx - p.x;
         const dy = cy - p.y;
         const dist = Math.hypot(dx, dy) || 1;
         const tangX = -dy / dist;
         const tangY = dx / dist;
-        p.vx += (tangX * 0.065 + (dx / dist) * 0.015) * p.orbitFactor;
-        p.vy += (tangY * 0.065 + (dy / dist) * 0.015) * p.orbitFactor;
+        const radialNorm = Math.min(1.5, dist / Math.max(80, baseGlobeRadius));
+        const inwardPull = dist > baseGlobeRadius * 0.42 ? 0.022 * radialNorm : -0.012;
+        p.vx += (tangX * 0.068 + (dx / dist) * inwardPull) * p.orbitFactor;
+        p.vy += (tangY * 0.068 + (dy / dist) * inwardPull) * p.orbitFactor;
         p.vx *= 0.96;
         p.vy *= 0.96;
       } else {
@@ -734,6 +799,19 @@ export class ParticlesRenderer implements AnimationRenderer {
 
       p.x += p.vx * speed;
       p.y += p.vy * speed;
+
+      if (this.pointerActive) {
+        const dx = p.x - this.pointerX;
+        const dy = p.y - this.pointerY;
+        const distSq = dx * dx + dy * dy;
+        const radius = 150;
+        if (distSq > 1 && distSq < radius * radius) {
+          const dist = Math.sqrt(distSq);
+          const force = ((radius - dist) / radius) * 6.5;
+          p.x += (dx / dist) * force;
+          p.y += (dy / dist) * force;
+        }
+      }
 
       // Wrap-around suave nas bordas da tela
       const margin = 20;
@@ -772,6 +850,10 @@ export class ParticlesRenderer implements AnimationRenderer {
     // Desenha conexões e partículas
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
+      const distCenter = isListening ? Math.hypot(p.x - cx, p.y - cy) : 0;
+      const listenShimmer = isListening
+        ? 0.5 + 0.5 * Math.sin(distCenter * 0.032 + time * 0.0055 + p.phase * 0.5)
+        : 0;
 
       if (linkDist > 0) {
         for (let j = i + 1; j < this.particles.length; j++) {
@@ -781,7 +863,10 @@ export class ParticlesRenderer implements AnimationRenderer {
           const dSq = dx * dx + dy * dy;
           if (dSq < linkDistSq) {
             const depthFade = Math.min(1, Math.max(0.25, (p.depthScale + p2.depthScale) * 0.5));
-            const alpha = (1 - Math.sqrt(dSq) / linkDist) * (0.22 + energy * 0.25) * depthFade;
+            const alpha =
+              (1 - Math.sqrt(dSq) / linkDist) *
+              (0.22 + energy * 0.25 + listenShimmer * 0.08) *
+              depthFade;
             ctx.strokeStyle = `rgba(${p.rgb.r}, ${p.rgb.g}, ${p.rgb.b}, ${alpha.toFixed(3)})`;
             ctx.lineWidth = 0.8 + energy * 0.6;
             ctx.beginPath();
@@ -792,9 +877,17 @@ export class ParticlesRenderer implements AnimationRenderer {
         }
       }
 
-      const pulse = 1 + energy * voiceReactivity * 0.42;
+      const pulse = 1 + energy * voiceReactivity * 0.42 + listenShimmer * 0.2;
       const radius = Math.max(0.6, p.baseSize * pulse * p.depthScale);
-      const depthAlpha = Math.min(1, Math.max(0.22, (0.72 + energy * 0.28) * p.depthScale));
+      const depthAlpha = Math.min(1, Math.max(0.22, (0.72 + energy * 0.28 + listenShimmer * 0.12) * p.depthScale));
+
+      if (isListening) {
+        const haloAlpha = Math.min(0.28, (0.05 + listenShimmer * 0.1 + energy * 0.12) * p.depthScale);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius * 2.1, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.rgb.r}, ${p.rgb.g}, ${p.rgb.b}, ${haloAlpha.toFixed(3)})`;
+        ctx.fill();
+      }
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
@@ -811,8 +904,7 @@ export class ParticlesRenderer implements AnimationRenderer {
     this.currentRgb.g += (g - this.currentRgb.g) * 0.1;
     this.currentRgb.b += (b - this.currentRgb.b) * 0.1;
 
-    ctx.fillStyle = this.config.background_color || '#05070d';
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.clearRect(-2, -2, this.width + 4, this.height + 4);
 
     const cx = this.waveSide === 'left' && this.width >= 768 ? this.width * 0.27 : this.width * 0.5;
     const cy = this.height * 0.5;

@@ -25,11 +25,6 @@ canvas#particles-canvas {
   position: fixed;
   inset: 0;
   z-index: 1;
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-canvas#particles-canvas.particles-compact {
-  transform: translateY(-11vh) scale(0.72);
 }
 
 .safe-top {
@@ -151,9 +146,128 @@ canvas#particles-canvas.particles-compact {
     0 0 28px rgba(34, 211, 238, 0.22);
 }
 
+@keyframes kineticWordOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+    filter: blur(4px);
+  }
+}
+
 .kinetic-word {
   display: inline-block;
   margin-right: 0.28em;
   opacity: 0;
   animation: kineticWordIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) var(--token-delay, 0ms) forwards;
+}
+
+.kinetic-word-out {
+  display: inline-block;
+  margin-right: 0.28em;
+  opacity: 1;
+  animation: kineticWordOut 0.22s cubic-bezier(0.22, 1, 0.36, 1) var(--token-delay, 0ms) forwards;
+}
+
+/* ============================================================================
+ * Jarvis / Siri Living Atmosphere (State-driven Aura, Nebula & Halo)
+ * ============================================================================ */
+
+@property --aura-primary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(59, 130, 246, 0.24);
+}
+
+@property --aura-secondary {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(30, 64, 175, 0.18);
+}
+
+body {
+  --aura-primary: rgba(59, 130, 246, 0.24);
+  --aura-secondary: rgba(30, 64, 175, 0.18);
+  transition: --aura-primary 0.8s ease, --aura-secondary 0.8s ease;
+}
+
+body[data-totem-state="idle"] {
+  --aura-primary: rgba(59, 130, 246, 0.24);
+  --aura-secondary: rgba(30, 64, 175, 0.18);
+}
+
+body[data-totem-state="listening"] {
+  --aura-primary: rgba(34, 211, 238, 0.34);
+  --aura-secondary: rgba(14, 165, 233, 0.22);
+}
+
+body[data-totem-state="thinking"] {
+  --aura-primary: rgba(168, 85, 247, 0.36);
+  --aura-secondary: rgba(124, 58, 237, 0.24);
+}
+
+body[data-totem-state="speaking"] {
+  --aura-primary: rgba(52, 211, 153, 0.38);
+  --aura-secondary: rgba(16, 185, 129, 0.25);
+}
+
+@keyframes nebulaBreathe {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06) translate3d(0, -1%, 0);
+  }
+}
+
+#jarvis-nebula {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 48%, var(--aura-primary) 0%, transparent 56%),
+    radial-gradient(ellipse at 28% 28%, var(--aura-secondary) 0%, transparent 52%),
+    radial-gradient(ellipse at 74% 72%, var(--aura-secondary) 0%, transparent 55%);
+  transition: --aura-primary 0.8s ease, --aura-secondary 0.8s ease, opacity 0.8s ease;
+  animation: nebulaBreathe 7s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes haloSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes choiceCardIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+#choice-cards-overlay.choice-card-enter:not(.hidden) #choice-card-1,
+#choice-cards-overlay.choice-card-enter:not(.hidden) #choice-card-2 {
+  animation: choiceCardIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#choice-cards-overlay.choice-card-enter:not(.hidden) #choice-card-2 {
+  animation-delay: 0.08s;
 }

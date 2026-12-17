@@ -2,6 +2,7 @@ import './style.css';
 import { createAnimationRenderer } from './animations/particlesRenderer';
 import { AnimationRenderer } from './animations/types';
 import { AudioEngine } from './audio/audioEngine';
+import { HandTracker } from './vision/handTracker';
 import { DEFAULT_CONFIG, TotemConfig, TotemState } from './types/config';
 import {
   DEFAULT_PERSONA_ID,
@@ -279,6 +280,9 @@ async function bootstrap(): Promise<void> {
   const toastEl = getElement<HTMLElement>('toast-msg');
   const kineticCaptions = getElement<HTMLElement>('kinetic-captions');
   const kineticText = getElement<HTMLElement>('kinetic-text');
+  const goodbyeTimerContainer = getElement<HTMLElement>('goodbye-timer-container');
+  const goodbyeTimerLabel = getElement<HTMLElement>('goodbye-timer-label');
+  const goodbyeTimerFill = getElement<HTMLElement>('goodbye-timer-fill');
   const choiceCardsOverlay = getElement<HTMLElement>('choice-cards-overlay');
   const choiceCard1 = getElement<HTMLButtonElement>('choice-card-1');
   const choiceCard1Text = getElement<HTMLElement>('choice-card-1-text');
@@ -292,6 +296,8 @@ async function bootstrap(): Promise<void> {
   const jsonDebugBox = getElement<HTMLElement>('json-debug-box');
   const closeJsonDebugBtn = getElement<HTMLButtonElement>('close-json-debug-btn');
   const jsonDebugContent = getElement<HTMLElement>('json-debug-content');
+  const toggleHandBtn = getElement<HTMLButtonElement>('toggle-hand-btn');
+  const handCursor = getElement<HTMLElement>('hand-cursor');
 
   const stateButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.state-btn'));
 
@@ -350,6 +356,9 @@ async function bootstrap(): Promise<void> {
     const text = choiceCard1Text.textContent?.trim();
     if (!text) return;
     hideChoiceCards();
+    audioEngine.clearPlaybackBuffer();
+    clearStandaloneSpeech();
+    clearKineticText();
     client.sendTextInput(text);
   });
 
@@ -357,6 +366,9 @@ async function bootstrap(): Promise<void> {
     const text = choiceCard2Text.textContent?.trim();
     if (!text) return;
     hideChoiceCards();
+    audioEngine.clearPlaybackBuffer();
+    clearStandaloneSpeech();
+    clearKineticText();
     client.sendTextInput(text);
   });
 
@@ -369,7 +381,26 @@ async function bootstrap(): Promise<void> {
     currentTurnSpokenText = '';
     kineticText.innerHTML = '';
     kineticCaptions.classList.add('hidden');
-    canvas.classList.remove('particles-compact');
+    renderer.setCompact?.(false);
+  };
+
+  const animateOutKineticText = (): void => {
+    const spans = Array.from(kineticText.querySelectorAll<HTMLElement>('.kinetic-word'));
+    if (spans.length === 0) {
+      clearKineticText();
+      return;
+    }
+    const outWindowMs = Math.min(Math.max(spans.length * 70, 350), 1600);
+    const stepMs = outWindowMs / spans.length;
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const reverseIdx = spans.length - 1 - i;
+      spans[i].style.setProperty('--token-delay', `${Math.round(reverseIdx * stepMs)}ms`);
+      spans[i].classList.remove('kinetic-word');
+      spans[i].classList.add('kinetic-word-out');
+    }
+    kineticClearTimer = window.setTimeout(() => {
+      clearKineticText();
+    }, Math.round(outWindowMs + 260));
   };
 
   const showKineticText = (text: string, append = false): void => {
@@ -412,7 +443,7 @@ async function bootstrap(): Promise<void> {
     kineticNextDelayMs = elapsedMs + 140;
 
     if (kineticCaptions.getBoundingClientRect().height > window.innerHeight * 0.12) {
-      canvas.classList.add('particles-compact');
+      renderer.setCompact?.(true);
     }
   };
 
@@ -439,15 +470,93 @@ async function bootstrap(): Promise<void> {
     toggleJsonDebugBtn.classList.remove('border-emerald-400/60', 'text-emerald-200');
   });
 
+  let handHoverTarget: HTMLButtonElement | null = null;
+  let handHoverStart = 0;
+  let handPinchWasDown = false;
+
+  const clearHandHover = (): void => {
+    choiceCard1.classList.remove('ring-4', 'ring-cyan-300/80');
+    choiceCard2.classList.remove('ring-4', 'ring-emerald-300/80');
+    handHoverTarget = null;
+    handHoverStart = 0;
+  };
+
+  const handTracker = new HandTracker({
+    onHandMove: (x, y, isPinching) => {
+      handCursor.classList.remove('hidden');
+      handCursor.style.left = `${x}px`;
+      handCursor.style.top = `${y}px`;
+      handCursor.style.transform = isPinching
+        ? 'translate(-50%, -50%) scale(0.75)'
+        : 'translate(-50%, -50%) scale(1)';
+      renderer.setPointer?.(x, y, true);
+
+      if (!choiceCardsOverlay.classList.contains('hidden')) {
+        const hitCard = [choiceCard1, choiceCard2].find((card) => {
+          const r = card.getBoundingClientRect();
+          return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+        }) ?? null;
+
+        if (hitCard) {
+          if (handHoverTarget !== hitCard) {
+            clearHandHover();
+            handHoverTarget = hitCard;
+            handHoverStart = performance.now();
+            hitCard.classList.add('ring-4', hitCard === choiceCard1 ? 'ring-cyan-300/80' : 'ring-emerald-300/80');
+          }
+          const hoveredLongEnough = performance.now() - handHoverStart >= 900;
+          const pinchedNow = isPinching && !handPinchWasDown;
+          if (hoveredLongEnough || pinchedNow) {
+            clearHandHover();
+            hitCard.click();
+          }
+        } else {
+          clearHandHover();
+        }
+      } else {
+        clearHandHover();
+      }
+      handPinchWasDown = isPinching;
+    },
+    onHandLost: () => {
+      handCursor.classList.add('hidden');
+      renderer.setPointer?.(0, 0, false);
+      clearHandHover();
+      handPinchWasDown = false;
+    },
+    onStatus: (msg) => {
+      showToast(msg);
+    },
+    onError: (msg) => {
+      toggleHandBtn.classList.remove('border-cyan-400/60', 'text-cyan-200');
+      showToast(`Erro na câmera/mão: ${msg}`);
+    },
+  });
+
+  toggleHandBtn.addEventListener('click', () => {
+    if (handTracker.isRunning) {
+      handTracker.stop();
+      toggleHandBtn.classList.remove('border-cyan-400/60', 'text-cyan-200');
+      showToast('Rastreamento de mão desativado.');
+    } else {
+      toggleHandBtn.classList.add('border-cyan-400/60', 'text-cyan-200');
+      void handTracker.start();
+    }
+  });
+
   const setHudHidden = (hidden: boolean): void => {
     isHudHidden = hidden;
-    statusPill.style.display = hidden ? 'none' : '';
+    statusPill.style.display = 'none';
     quickControls.style.display = hidden ? 'none' : '';
+    toggleJsonDebugBtn.style.display = hidden ? 'none' : '';
+    toggleSttDebugBtn.style.display = hidden ? 'none' : '';
     restoreHudBtn.style.display = hidden ? '' : 'none';
     toastEl.style.display = hidden ? 'none' : '';
     if (hidden) {
       debugHud.classList.add('hidden');
       liveArtifacts.classList.add('hidden');
+      jsonDebugBox.classList.add('hidden');
+      sttDebugBox.classList.add('hidden');
       closePersonaSelect();
       toastEl.classList.add('opacity-0');
     }
@@ -479,6 +588,7 @@ async function bootstrap(): Promise<void> {
 
   const applyVisualState = (nextState: TotemState, ttfaMs: number | null = null): void => {
     effectiveState = nextState;
+    document.body.dataset.totemState = nextState;
     renderer.setState(nextState);
 
     const hexColor = config.ui.particles.colors[nextState] ?? config.ui.particles.colors.idle;
@@ -690,7 +800,8 @@ async function bootstrap(): Promise<void> {
     renderLiveArtifacts(data);
     if (stage === '5_encerramento') {
       matrixPanel.classList.add('hidden');
-      renderer.triggerWave?.(5500);
+      renderer.triggerWave?.(10000);
+      startGoodbyeCountdown(10000);
     }
   };
 
@@ -817,6 +928,40 @@ async function bootstrap(): Promise<void> {
   let finalWaveSawSpeaking = false;
   let pendingFinalWaveAt = 0;
   let sessionEndFallbackTimer: number | null = null;
+  let goodbyeCountdownTimer: number | null = null;
+
+  const clearGoodbyeCountdown = (): void => {
+    if (goodbyeCountdownTimer !== null) {
+      window.clearInterval(goodbyeCountdownTimer);
+      goodbyeCountdownTimer = null;
+    }
+    goodbyeTimerContainer.classList.add('hidden');
+    goodbyeTimerFill.style.width = '100%';
+  };
+
+  const startGoodbyeCountdown = (durationMs = 10000): void => {
+    clearGoodbyeCountdown();
+    const startedAt = Date.now();
+    goodbyeTimerContainer.classList.remove('hidden');
+    goodbyeTimerLabel.textContent = `Encerrando em ${Math.ceil(durationMs / 1000)}s`;
+    goodbyeTimerFill.style.width = '100%';
+
+    goodbyeCountdownTimer = window.setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      const remainingMs = Math.max(0, durationMs - elapsed);
+      const pct = (remainingMs / durationMs) * 100;
+      goodbyeTimerFill.style.width = `${pct.toFixed(1)}%`;
+      goodbyeTimerLabel.textContent = `Encerrando em ${Math.ceil(remainingMs / 1000)}s`;
+
+      if (remainingMs <= 0) {
+        clearGoodbyeCountdown();
+        if (audioEngine.isMicActive) {
+          void audioEngine.toggleMic();
+        }
+        endVoiceSession();
+      }
+    }, 100);
+  };
   let wakePromptTimer: number | null = null;
   let wakePromptSuppressedUntil = 0;
 
@@ -919,12 +1064,13 @@ async function bootstrap(): Promise<void> {
       return;
     }
     showToast(`Você: "${cleanedInput}"`);
+    clearKineticText();
     if (isGoodbyePhrase(cleanedInput)) {
       audioEngine.clearPlaybackBuffer();
       clearStandaloneSpeech();
-      suppressWakePromptFor(2500);
-      endVoiceSession();
-      renderer.triggerWave?.(2500, 'center');
+      suppressWakePromptFor(10000);
+      renderer.triggerWave?.(10000, 'center');
+      startGoodbyeCountdown(10000);
       return;
     }
     client.sendTextInput(cleanedInput);
@@ -1649,6 +1795,7 @@ async function bootstrap(): Promise<void> {
     const rawEnergy = Math.max(sample.level, simEnergy);
     smoothedEnergy += (rawEnergy - smoothedEnergy) * 0.22;
     audioEnergyVal.textContent = smoothedEnergy.toFixed(2);
+    document.body.style.setProperty('--voice-energy', smoothedEnergy.toFixed(3));
     renderer.setAudioLevel(smoothedEnergy, sample.bands);
 
     const desiredState: TotemState =
@@ -1659,8 +1806,8 @@ async function bootstrap(): Promise<void> {
           window.clearTimeout(kineticClearTimer);
         }
         kineticClearTimer = window.setTimeout(() => {
-          clearKineticText();
-        }, 1200);
+          animateOutKineticText();
+        }, 4500);
       }
       applyVisualState(desiredState);
     }
@@ -1671,7 +1818,8 @@ async function bootstrap(): Promise<void> {
         pendingFinalWave = false;
         finalWaveSawSpeaking = false;
         if (!matrixPanel.classList.contains('hidden')) {
-          renderer.triggerWave?.(12000, 'left');
+          renderer.triggerWave?.(10000, 'left');
+          startGoodbyeCountdown(10000);
         }
       }
     }
