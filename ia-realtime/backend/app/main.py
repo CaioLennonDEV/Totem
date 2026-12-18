@@ -132,13 +132,6 @@ async def ai_info() -> dict[str, Any]:
             "detail": detail,
             "endpoint": settings.TOTEM_API_BASE_URL,
         }
-    elif llm_p == "n8n":
-        llm_info = {
-            "provider": "n8n",
-            "hosting": "Workflow Externo (n8n Unimed · Gemini 2.5 Flash)",
-            "detail": "Juiz + Mentor/Arquiteto/Fechamento via Webhook",
-            "endpoint": settings.N8N_WEBHOOK_URL,
-        }
     elif llm_p == "groq":
         llm_info = {"provider": "groq", "hosting": "API Externa (Groq)", "detail": settings.GROQ_LLM_MODEL, "endpoint": "api.groq.com"}
     elif llm_p == "ollama":
@@ -265,8 +258,6 @@ async def totem_websocket(websocket: WebSocket) -> None:
                 if settings.LLM_PROVIDER.lower() == "totem_api":
                     session_id = getattr(pipeline, "session_id", "")
                     await reset_totem_api_session(settings, session_id)
-                elif settings.LLM_PROVIDER.lower() == "n8n" and hasattr(pipeline, "session_id"):
-                    setattr(pipeline, "session_id", f"totem-{uuid.uuid4().hex[:8]}")
                 await emit({"type": "diag", "data": {"estagio": "0_chegada"}})
                 await emit({"type": "state", "state": "idle"})
 

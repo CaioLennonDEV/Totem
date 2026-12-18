@@ -137,8 +137,8 @@ canvas#particles-canvas {
 }
 
 .kinetic-line {
-  font-size: clamp(18px, min(3.2vw, 5.2vh), 36px);
-  line-height: 1.15;
+  font-size: clamp(16px, min(2.6vw, 4.2vh), 28px);
+  line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.02em;
   text-shadow:

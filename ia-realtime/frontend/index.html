@@ -49,7 +49,7 @@
       <!-- "E aí Totem" bem grande, com gradiente e brilho -->
       <span
         class="text-5xl sm:text-7xl font-black tracking-tight bg-gradient-to-r from-white via-cyan-200 to-blue-400 bg-clip-text text-transparent drop-shadow-[0_0_25px_rgba(56,189,248,0.45)]">
-        E aí Totem
+        Oi Lari
       </span>
     </div>
 
@@ -103,7 +103,7 @@
 
   <!-- Artefatos Descobertos em Tempo Real (Token por Token) -->
   <section id="live-artifacts"
-    class="hidden fixed inset-x-3 bottom-24 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[540px] max-h-[34dvh] overflow-y-auto z-10 space-y-1.5 p-2.5 rounded-2xl bg-slate-950/70 backdrop-blur-md border border-indigo-400/20 shadow-xl transition-all duration-300">
+    class="hidden fixed top-5 left-5 w-[min(320px,calc(100vw-2.5rem))] max-h-[38dvh] overflow-y-auto z-10 space-y-1.5 p-2.5 rounded-2xl bg-slate-950/70 backdrop-blur-md border border-indigo-400/20 shadow-xl transition-all duration-300">
     <div class="flex items-center justify-between px-1">
       <span class="text-[10px] font-mono uppercase tracking-wider text-indigo-300/90">Mapeamento ao vivo</span>
       <span id="live-artifacts-stage" class="text-[10px] font-mono text-slate-400">0_chegada</span>
@@ -273,6 +273,21 @@
             class="state-btn py-2.5 sm:py-2 px-2 rounded-xl text-xs font-medium bg-slate-800/70 text-slate-300 border border-white/5 hover:bg-slate-800 transition">Pensando</button>
           <button data-state="speaking"
             class="state-btn py-2.5 sm:py-2 px-2 rounded-xl text-xs font-medium bg-slate-800/70 text-slate-300 border border-white/5 hover:bg-slate-800 transition">Falando</button>
+        </div>
+      </div>
+
+      <!-- Pular Etapas (Dev) -->
+      <div>
+        <label class="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1.5">Pular Etapas (Dev: N / P)</label>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="skip-next-stage-btn" type="button"
+            class="py-2 px-3 rounded-xl text-xs font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/40 transition">
+            Próxima Etapa (N)
+          </button>
+          <button id="skip-final-btn" type="button"
+            class="py-2 px-3 rounded-xl text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 transition">
+            Pular p/ Final (P)
+          </button>
         </div>
       </div>
 
@@ -586,7 +601,7 @@
 
   <!-- Legenda Cinética (Palavra por Palavra) -->
   <div id="kinetic-captions"
-    class="hidden fixed inset-x-4 bottom-12 sm:bottom-16 z-20 flex justify-center pointer-events-none select-none">
+    class="hidden fixed inset-x-4 bottom-24 sm:bottom-28 z-20 flex justify-center pointer-events-none select-none">
     <div id="kinetic-text" class="kinetic-line max-w-4xl text-center text-white"></div>
   </div>
 

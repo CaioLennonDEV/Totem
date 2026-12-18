@@ -65,6 +65,29 @@ function matchWakeWord(
     m = wordRegex.exec(transcript);
   }
 
+  if ((phraseWords as string[]).includes('lari')) {
+    const lariVariants = new Set(['lari', 'lary', 'larry', 'larissa']);
+    const greetingsBefore = new Set(['oi', 'ola', 'e', 'ai', 'ae', 'eae', 'fala', 'ei', 'hey', 'alo']);
+    const checkAfter = new Set(['ta', 'esta', 'voce', 'vc', 'ai', 'aqui', 'on', 'online', 'acordada', 'pronta']);
+    for (let i = 0; i < tokens.length; i++) {
+      if (lariVariants.has(tokens[i].norm)) {
+        let startTok = i;
+        while (startTok > 0 && greetingsBefore.has(tokens[startTok - 1].norm)) {
+          startTok--;
+        }
+        let endTok = i;
+        while (endTok + 1 < tokens.length && checkAfter.has(tokens[endTok + 1].norm)) {
+          endTok++;
+        }
+        const before = transcript.slice(0, tokens[startTok].start).trim();
+        const after = transcript.slice(tokens[endTok].end).replace(/^[\s,.;:!?-]+/, '').trim();
+        const remainder = [before, after].filter(Boolean).join(' ').trim();
+        return { matched: true, cleaned: remainder };
+      }
+    }
+    return { matched: false, cleaned: transcript.trim() };
+  }
+
   for (let i = 0; i <= tokens.length - phraseWords.length; i++) {
     let ok = true;
     for (let k = 0; k < phraseWords.length; k++) {
@@ -219,6 +242,8 @@ async function bootstrap(): Promise<void> {
   const liveArtifactsList = getElement<HTMLElement>('live-artifacts-list');
 
   const toggleAiInfoBtn = getElement<HTMLButtonElement>('toggle-ai-info-btn');
+  const skipNextStageBtn = getElement<HTMLButtonElement>('skip-next-stage-btn');
+  const skipFinalBtn = getElement<HTMLButtonElement>('skip-final-btn');
   const toggleTtsBtn = getElement<HTMLButtonElement>('toggle-tts-btn');
   const toggleTtsLabel = getElement<HTMLElement>('toggle-tts-label');
   const togglePersonasBtn = getElement<HTMLButtonElement>('toggle-personas-btn');
@@ -1023,6 +1048,7 @@ async function bootstrap(): Promise<void> {
     if (config.voice.wake_word_enabled) {
       serverState = 'idle';
       applyVisualState('idle');
+      wakePromptSuppressedUntil = 0;
       syncWakePrompt();
       showToast(`Sessão encerrada. Diga "${config.voice.wake_word_phrase}" para iniciar.`);
     }
@@ -1060,7 +1086,7 @@ async function bootstrap(): Promise<void> {
       serverState = 'listening';
       applyVisualState('listening');
       showToast('Sessão iniciada!');
-      client.sendTextInput(cleaned);
+      client.sendTextInput(cleaned || 'Oi');
       return;
     }
     showToast(`Você: "${cleanedInput}"`);
@@ -1726,6 +1752,72 @@ async function bootstrap(): Promise<void> {
     setHudHidden(false);
   });
 
+  const DEV_STAGES = [
+    '0_chegada',
+    '1_entender',
+    '2_lapidar',
+    '3_mvp',
+    '4_cartao_final',
+    '5_encerramento',
+  ] as const;
+
+  const dismissIntroPresentation = (): void => {
+    personaIntroVideo.pause();
+    personaVideoStage.classList.add('hidden');
+    personaSelectOverlay.classList.add('hidden');
+    personaSelectOverlay.classList.remove('flex');
+  };
+
+  const skipToStage = (targetStage: string): void => {
+    dismissIntroPresentation();
+    suppressWakePromptFor(60 * 60 * 1000);
+    const mockDiag: DiagData = {
+      estagio: targetStage,
+      nome_usuario: latestDiag.nome_usuario || 'Caio (Teste)',
+      setor_usuario: latestDiag.setor_usuario || 'Inovação',
+      dor: latestDiag.dor || 'Automatizar a triagem de ideias no totem',
+      ideia_lapidada: latestDiag.ideia_lapidada || 'Processo manual demora para consolidar as sugestões',
+      quem_sofre: latestDiag.quem_sofre || 'Equipe de inovação e colaboradores',
+      pontos_cegos_auditados: latestDiag.pontos_cegos_auditados || 'Registro feito em planilhas separadas',
+      solucao: latestDiag.solucao || 'Painel único com resumo automático gerado pela IA',
+      ideia_confirmada: true,
+      mvp_definido: targetStage === '3_mvp' || targetStage === '4_cartao_final' || targetStage === '5_encerramento',
+      foco: `Etapa simulada: ${targetStage}`,
+    };
+    renderDiag(mockDiag);
+    if (targetStage === '4_cartao_final') {
+      renderMatrix({
+        nome_usuario: mockDiag.nome_usuario,
+        setor_usuario: mockDiag.setor_usuario,
+        resposta: [
+          `1. A ideia: ${mockDiag.dor}`,
+          `2. O problema: ${mockDiag.ideia_lapidada}`,
+          `3. O principal impacto: ${mockDiag.quem_sofre}`,
+          `4. Como é atualmente: ${mockDiag.pontos_cegos_auditados}`,
+          `5. O que poderia ser feito diferente: ${mockDiag.solucao}`,
+        ].join('\n'),
+      });
+    } else if (targetStage !== '5_encerramento') {
+      matrixPanel.classList.add('hidden');
+      renderer.setLayoutSide?.('center');
+    }
+    showToast(`Etapa: ${targetStage}`);
+  };
+
+  const skipNextStage = (): void => {
+    const current = latestDiag.estagio || '0_chegada';
+    const idx = DEV_STAGES.indexOf(current as (typeof DEV_STAGES)[number]);
+    const nextStage = DEV_STAGES[idx >= 0 && idx < DEV_STAGES.length - 1 ? idx + 1 : 0];
+    skipToStage(nextStage);
+  };
+
+  skipNextStageBtn.addEventListener('click', () => {
+    skipNextStage();
+  });
+  skipFinalBtn.addEventListener('click', () => {
+    skipToStage('4_cartao_final');
+  });
+
   window.addEventListener('keydown', (e) => {
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
@@ -1754,6 +1846,10 @@ async function bootstrap(): Promise<void> {
       toggleHud();
     } else if (key === 'f') {
       setHudHidden(!isHudHidden);
+    } else if (key === 'n') {
+      skipNextStage();
+    } else if (key === 'p') {
+      skipToStage('4_cartao_final');
     }
   });
 
