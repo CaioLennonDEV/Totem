@@ -291,6 +291,22 @@
         </div>
       </div>
 
+      <!-- Enviar Mensagem por Texto (Debug) -->
+      <form id="debug-text-form" class="space-y-1.5">
+        <label for="debug-text-input" class="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+          Enviar Texto (sem microfone)
+        </label>
+        <div class="flex gap-2">
+          <input id="debug-text-input" type="text" autocomplete="off"
+            placeholder="Digite aqui e aperte Enter..."
+            class="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs bg-slate-900/90 text-white placeholder-slate-500 border border-white/10 focus:outline-none focus:border-cyan-400/60" />
+          <button id="debug-text-send-btn" type="submit"
+            class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/25 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/40 transition shrink-0">
+            Enviar
+          </button>
+        </div>
+      </form>
+
       <!-- Entrada de Áudio Real & Simulação de Fala -->
       <div>
         <label class="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1.5">2. Teste de Voz

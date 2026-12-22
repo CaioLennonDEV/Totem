@@ -244,6 +244,8 @@ async function bootstrap(): Promise<void> {
   const toggleAiInfoBtn = getElement<HTMLButtonElement>('toggle-ai-info-btn');
   const skipNextStageBtn = getElement<HTMLButtonElement>('skip-next-stage-btn');
   const skipFinalBtn = getElement<HTMLButtonElement>('skip-final-btn');
+  const debugTextForm = getElement<HTMLFormElement>('debug-text-form');
+  const debugTextInput = getElement<HTMLInputElement>('debug-text-input');
   const toggleTtsBtn = getElement<HTMLButtonElement>('toggle-tts-btn');
   const toggleTtsLabel = getElement<HTMLElement>('toggle-tts-label');
   const togglePersonasBtn = getElement<HTMLButtonElement>('toggle-personas-btn');
@@ -1816,6 +1818,25 @@ async function bootstrap(): Promise<void> {
   });
   skipFinalBtn.addEventListener('click', () => {
     skipToStage('4_cartao_final');
+  });
+
+  debugTextForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = debugTextInput.value.trim();
+    if (!text) return;
+    debugTextInput.value = '';
+    dismissIntroPresentation();
+    sessionActive = true;
+    pendingSessionEnd = false;
+    goodbyeSawThinkingOrSpeaking = false;
+    syncWakePrompt();
+    hideChoiceCards();
+    audioEngine.clearPlaybackBuffer();
+    clearStandaloneSpeech();
+    clearKineticText();
+    updateSttDebug(text, 'Texto (Debug)');
+    showToast(`Você: "${text}"`);
+    client.sendTextInput(text);
   });
 
   window.addEventListener('keydown', (e) => {
